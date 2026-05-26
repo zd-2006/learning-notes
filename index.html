@@ -1,0 +1,1359 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>学习笔记</title>
+<script src="https://unpkg.com/dexie@4.0.8/dist/dexie.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script src="https://unpkg.com/lucide@latest"></script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --sidebar-bg: #F5F5F7;
+  --main-bg: #FFFFFF;
+  --text: #1D1D1F;
+  --text2: #86868B;
+  --accent: #007AFF;
+  --selected-bg: #E8E8ED;
+  --border: #E5E5EA;
+  --radius: 10px;
+  --shadow: 0 1px 3px rgba(0,0,0,0.06);
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "HarmonyOS Sans", "Microsoft YaHei", sans-serif;
+  background: var(--main-bg);
+  color: var(--text);
+  height: 100vh;
+  display: flex;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+button {
+  cursor: pointer;
+  border: none;
+  border-radius: 7px;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 400;
+  background: none;
+  color: var(--accent);
+  transition: all 0.15s ease;
+}
+
+button:active { opacity: 0.7; }
+
+input, textarea, select {
+  font-family: inherit;
+  font-size: 14px;
+  color: var(--text);
+  background: var(--main-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+input:focus, textarea:focus, select:focus { border-color: var(--accent); }
+textarea { resize: vertical; }
+
+/* Sidebar */
+.sidebar {
+  width: 260px; min-width: 260px;
+  background: var(--sidebar-bg);
+  display: flex; flex-direction: column;
+  border-right: 1px solid var(--border);
+}
+
+.sidebar-header {
+  padding: 20px 16px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.sidebar-header h2 {
+  font-size: 22px; font-weight: 700;
+  color: var(--text);
+  margin-bottom: 12px;
+  letter-spacing: -0.3px;
+}
+
+.sidebar-header input {
+  width: 100%; font-size: 13px;
+  background: #E8E8ED;
+  border-color: transparent;
+  border-radius: 8px;
+  padding: 7px 12px;
+}
+
+.sidebar-header input:focus {
+  background: var(--main-bg);
+  border-color: var(--accent);
+}
+
+.note-list {
+  flex: 1; overflow-y: auto;
+  padding: 6px 8px;
+}
+
+.note-item {
+  display: flex; flex-direction: column; justify-content: center;
+  min-height: 44px;
+  padding: 8px 16px;
+  margin-bottom: 1px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+  position: relative;
+}
+
+.note-item:hover { background: rgba(0,0,0,0.03); }
+.note-item.active { background: var(--selected-bg); }
+
+.note-item .title {
+  font-size: 14px; font-weight: 600;
+  margin-bottom: 2px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  color: var(--text);
+}
+
+.note-item .meta {
+  font-size: 11px; color: var(--text2);
+}
+
+.note-item .delete-note {
+  position: absolute; right: 8px; top: 50%;
+  transform: translateY(-50%);
+  width: 24px; height: 24px;
+  border-radius: 6px;
+  color: var(--text2);
+  font-size: 14px;
+  display: none;
+  align-items: center; justify-content: center;
+}
+
+.note-item:hover .delete-note { display: flex; }
+.note-item .delete-note:hover { background: rgba(0,0,0,0.05); color: #FF3B30; }
+
+.sidebar-footer {
+  padding: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.sidebar-footer button { width: 100%; }
+
+/* Main */
+.main {
+  flex: 1; display: flex; flex-direction: column; overflow: hidden;
+  background: var(--main-bg);
+}
+
+/* Toolbar */
+.toolbar {
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  background: var(--main-bg);
+  min-height: 48px;
+}
+
+.toolbar input, .toolbar select { padding: 6px 10px; font-size: 13px; }
+
+.toolbar .title-input {
+  flex: 1; min-width: 150px;
+  font-size: 16px; font-weight: 600;
+  border: none; padding: 4px 8px;
+  background: transparent;
+}
+
+.toolbar .title-input:focus { border: none; }
+.toolbar .spacer { flex: 1; }
+
+/* Toolbar icon buttons */
+.toolbar .icon-btn {
+  width: 32px; height: 32px;
+  display: inline-flex;
+  align-items: center; justify-content: center;
+  border-radius: 6px;
+  color: var(--text2);
+  font-size: 18px;
+  line-height: 1;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.toolbar .icon-btn:hover {
+  background: rgba(0,0,0,0.05);
+  color: var(--text);
+}
+
+.toolbar .icon-btn svg {
+  width: 18px; height: 18px;
+  stroke-width: 1.5;
+}
+
+/* Primary action button */
+.btn-primary {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 500;
+  padding: 6px 14px;
+  font-size: 13px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.btn-primary:hover { opacity: 0.9; }
+.btn-primary:disabled { opacity: 0.4; pointer-events: none; }
+
+/* Outline button */
+.btn-outline {
+  background: transparent;
+  color: var(--text2);
+  padding: 4px 10px;
+  font-size: 12px;
+  border-radius: 6px;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.btn-outline:hover {
+  background: rgba(0,0,0,0.05);
+  color: var(--text);
+}
+
+/* Editor */
+.editor-area {
+  flex: 1; overflow-y: auto;
+  padding: 28px 24px;
+  background: var(--main-bg);
+}
+
+.empty-state {
+  text-align: center;
+  color: var(--text2);
+  padding: 100px 20px;
+}
+
+.empty-state h3 {
+  font-size: 28px; font-weight: 700;
+  margin-bottom: 8px;
+  color: var(--text);
+  letter-spacing: -0.5px;
+}
+
+.empty-state p { margin: 6px 0; font-size: 15px; }
+
+.empty-state kbd {
+  background: var(--selected-bg);
+  padding: 2px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+/* Entry cards */
+.entry-list { max-width: 800px; margin: 0 auto; }
+
+.entry {
+  margin-bottom: 24px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--main-bg);
+  box-shadow: var(--shadow);
+}
+
+.entry-header {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px; color: var(--text2);
+  min-height: 36px;
+}
+
+.entry-header .type-icon {
+  font-size: 13px; color: var(--text2);
+  line-height: 1;
+}
+
+.entry-header .actions {
+  margin-left: auto; display: flex; gap: 4px;
+}
+
+.entry-text .content { padding: 16px 14px; }
+
+.entry-text textarea {
+  width: 100%; min-height: 80px;
+  border: none; background: transparent;
+  padding: 0;
+  font-size: 15px; line-height: 1.7;
+  color: var(--text);
+}
+
+.entry-text textarea:focus { border: none; }
+
+.entry-image .img-container { padding: 14px 14px 4px; text-align: center; }
+
+.entry-image img {
+  max-width: 100%; max-height: 500px;
+  border-radius: 6px; cursor: pointer;
+}
+
+.entry-image .summary-box {
+  margin: 8px 14px 14px;
+  padding: 14px;
+  background: #F9F9FB;
+  border-radius: 8px;
+  min-height: 40px;
+}
+
+.entry-image .summary-box .summary-text {
+  font-size: 14px; line-height: 1.7; white-space: pre-wrap;
+  color: var(--text);
+}
+
+.entry-image .summary-box .summary-actions {
+  margin-top: 8px; display: flex; gap: 6px;
+}
+
+.entry-image .summary-box textarea {
+  width: 100%; min-height: 60px; font-size: 13px;
+  background: var(--main-bg);
+  border: 1px solid var(--border);
+}
+
+.entry-image .summary-placeholder {
+  color: var(--text2); font-size: 13px;
+}
+
+.summary-loading {
+  color: var(--accent); font-size: 13px;
+}
+
+/* Add bar */
+.add-bar {
+  padding: 16px; text-align: center;
+  border-top: 1px dashed var(--border);
+  margin-top: 16px;
+}
+
+.add-bar button {
+  margin: 0 4px;
+  color: var(--accent);
+  font-size: 13px;
+  padding: 6px 14px;
+  background: rgba(0,122,255,0.06);
+  border-radius: 7px;
+  transition: background 0.15s ease;
+}
+
+.add-bar button:hover { background: rgba(0,122,255,0.12); }
+
+/* Settings Modal */
+.modal-overlay {
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,0.3);
+  z-index: 100;
+  display: flex; align-items: center; justify-content: center;
+}
+
+.modal {
+  background: var(--main-bg);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  width: 520px;
+  max-width: 90vw;
+  max-height: 80vh;
+  overflow-y: auto;
+  padding: 28px;
+  box-shadow: 0 8px 30px rgba(0,0,0,0.12);
+}
+
+.modal h2 {
+  margin-bottom: 24px;
+  font-size: 22px; font-weight: 700;
+  color: var(--text);
+  letter-spacing: -0.3px;
+}
+
+.modal .form-group { margin-bottom: 18px; }
+
+.modal .form-group label {
+  display: block;
+  font-size: 13px;
+  color: var(--text2);
+  margin-bottom: 6px;
+  font-weight: 500;
+}
+
+.modal .form-group input,
+.modal .form-group select,
+.modal .form-group textarea { width: 100%; }
+
+.modal .form-row { display: flex; gap: 8px; }
+.modal .form-row > * { flex: 1; }
+
+.modal .tag-list {
+  display: flex; flex-wrap: wrap; gap: 6px;
+  margin-top: 8px;
+}
+
+.modal .tag {
+  display: flex; align-items: center; gap: 4px;
+  background: var(--selected-bg);
+  padding: 4px 10px; border-radius: 20px;
+  font-size: 12px; color: var(--text);
+}
+
+.modal .tag button {
+  background: none; color: var(--text2);
+  padding: 0; font-size: 14px; line-height: 1;
+  width: 16px; height: 16px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 50%;
+}
+
+.modal .tag button:hover { color: #FF3B30; }
+
+.modal .btn-row {
+  display: flex; gap: 8px;
+  justify-content: flex-end;
+  margin-top: 24px;
+}
+
+/* Toast */
+.toast {
+  position: fixed; bottom: 24px; right: 24px;
+  padding: 10px 18px;
+  border-radius: 8px;
+  font-size: 13px;
+  z-index: 200;
+  animation: slideUp 0.25s ease;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.12);
+}
+
+.toast:not(.error) {
+  background: var(--main-bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+.toast.error {
+  background: #FFF5F5;
+  color: #C41E3A;
+  border: 1px solid #FFD7D7;
+}
+
+@keyframes slideUp {
+  from { transform: translateY(16px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #C7C7CC; border-radius: 3px; }
+
+/* Lightbox */
+.lightbox {
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,0.85);
+  z-index: 150;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer;
+}
+
+.lightbox img {
+  max-width: 95vw; max-height: 95vh;
+  border-radius: 8px;
+}
+
+/* Checkbox */
+input[type="checkbox"] { width: auto; margin-right: 6px; accent-color: var(--accent); }
+</style>
+</head>
+<body>
+
+<!-- Sidebar -->
+<aside class="sidebar">
+  <div class="sidebar-header">
+    <h2>学习笔记</h2>
+    <input type="text" id="searchInput" placeholder="搜索笔记...">
+  </div>
+  <div class="note-list" id="noteList"></div>
+  <div class="sidebar-footer">
+    <button class="btn-primary" id="btnNewNote" style="flex:1">+ 新建笔记</button>
+  </div>
+</aside>
+
+<!-- Main -->
+<main class="main">
+  <div class="toolbar" id="toolbar" style="display:none">
+    <input class="title-input" id="noteTitle" placeholder="笔记标题（如：线性代数第3讲）">
+    <select id="noteSubject"><option value="">选择学科</option></select>
+    <input id="noteVideo" placeholder="视频来源（可选）" style="width:180px">
+    <span class="spacer"></span>
+    <button class="icon-btn" id="btnSettings" title="设置"><i data-lucide="settings"></i></button>
+    <button class="icon-btn" id="btnExport" title="导出"><i data-lucide="download"></i></button>
+    <button class="btn-primary" id="btnSaveToBlog">保存到博客</button>
+    <button class="icon-btn" id="btnPreviewBlog" title="博客预览"><i data-lucide="external-link"></i></button>
+  </div>
+  <div class="editor-area" id="editorArea">
+    <div class="empty-state">
+      <h3>开始记录学习笔记</h3>
+      <p>点击左侧 <strong>+ 新建笔记</strong> 开始</p>
+      <p style="margin-top:16px;font-size:13px;">粘贴截图 <kbd>Ctrl+V</kbd> → OCR 识别文字 → AI 自动总结</p>
+    </div>
+  </div>
+</main>
+
+<!-- Settings Modal -->
+<div class="modal-overlay" id="settingsModal" style="display:none">
+  <div class="modal">
+    <h2>设置</h2>
+    <div class="form-group">
+      <label>API Key</label>
+      <input type="password" id="setApiKey" placeholder="sk-...（DeepSeek API Key）">
+    </div>
+    <div class="form-group">
+      <label>模型</label>
+      <input id="setModel" placeholder="deepseek-chat">
+    </div>
+    <div class="form-group">
+      <label>学习风格</label>
+      <select id="setStyle">
+        <option value="detailed">详细型 — 完整描述所有细节</option>
+        <option value="concise">简洁型 — 2-3句话概括核心</option>
+        <option value="visual">视觉型 — 结构化呈现图表/流程</option>
+        <option value="step-by-step">循序渐进型 — 逐步解释知识点</option>
+        <option value="custom">自定义模板</option>
+      </select>
+    </div>
+    <div class="form-group" id="customTemplateGroup" style="display:none">
+      <label>自定义总结模板（可用变量：{subject}, {title}）</label>
+      <textarea id="setTemplate" rows="4" placeholder="请总结这张图片的内容..."></textarea>
+    </div>
+    <div class="form-group">
+      <label>
+        <input type="checkbox" id="setAutoSummarize" checked style="width:auto;margin-right:6px">
+        粘贴图片后自动生成总结
+      </label>
+    </div>
+    <div class="form-group">
+      <label>学科管理（添加后可在笔记中选择）</label>
+      <div class="form-row">
+        <input id="newSubjectInput" placeholder="输入新学科名称">
+        <button class="btn-primary" id="btnAddSubject" style="flex:0;white-space:nowrap">添加</button>
+      </div>
+      <div class="tag-list" id="subjectTagList"></div>
+    </div>
+    <div class="form-group">
+      <label>按学科自定义模板（可选）</label>
+      <select id="subjectTemplateSelect"><option value="">-- 选择学科设置模板 --</option></select>
+      <textarea id="subjectTemplateInput" rows="3" placeholder="该学科的专属总结模板（留空则使用默认模板）" style="margin-top:6px"></textarea>
+    </div>
+    <div class="btn-row">
+      <button class="btn-outline" id="btnSettingsCancel">取消</button>
+      <button class="btn-primary" id="btnSettingsSave">保存</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ==================== Database ====================
+const db = new Dexie('LearningNotes');
+db.version(1).stores({
+  notes: 'id,title,subject,createdAt,updatedAt'
+});
+
+// ==================== Settings ====================
+const DEFAULT_SETTINGS = {
+  apiKey: '',
+  proxyUrl: '',
+  model: 'deepseek-chat',
+  learningStyle: 'detailed',
+  summaryTemplate: '',
+  subjects: ['数学', '编程', '人工智能', '物理', '英语', '其他'],
+  subjectTemplates: {},
+  autoSummarize: true
+};
+
+function loadSettings() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('ln_settings')) || {};
+    delete saved.proxyUrl;
+    return { ...DEFAULT_SETTINGS, ...saved };
+  }
+  catch { return { ...DEFAULT_SETTINGS }; }
+}
+function saveSettings(s) { localStorage.setItem('ln_settings', JSON.stringify(s)); }
+
+// ==================== State ====================
+let activeNoteId = null;
+let activeNote = null;
+
+// ==================== Helpers ====================
+function $(id) { return document.getElementById(id); }
+function html(str) { const d = document.createElement('div'); d.innerHTML = str; return d.firstElementChild || d; }
+function fmtDate(ts) { return new Date(ts).toLocaleString('zh-CN', { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' }); }
+function uuid() { return crypto.randomUUID(); }
+
+function toast(msg, isError) {
+  const t = document.createElement('div');
+  t.className = 'toast' + (isError ? ' error' : '');
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 3000);
+}
+
+// ==================== Image compression ====================
+function compressImage(dataUrl, maxW) {
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => {
+      if (img.width <= maxW) { resolve(dataUrl); return; }
+      const ratio = maxW / img.width;
+      const canvas = document.createElement('canvas');
+      canvas.width = maxW;
+      canvas.height = Math.round(img.height * ratio);
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      resolve(canvas.toDataURL('image/jpeg', 0.85));
+    };
+    img.src = dataUrl;
+  });
+}
+
+// ==================== OCR ====================
+let ocrWorker = null;
+async function getOcrWorker() {
+  if (!ocrWorker) {
+    console.log('[OCR] 初始化 Tesseract worker (chi_sim+eng)...');
+    ocrWorker = await Tesseract.createWorker('chi_sim+eng');
+    console.log('[OCR] Worker 初始化完成');
+  }
+  return ocrWorker;
+}
+
+async function ocrImage(imageDataUrl) {
+  console.log('[OCR] 开始识别，图片大小:', Math.round(imageDataUrl.length / 1024), 'KB');
+  const worker = await getOcrWorker();
+  const result = await worker.recognize(imageDataUrl);
+  console.log('[OCR] 识别完成，文字长度:', result.data.text.length);
+  console.log('[OCR] 识别文字预览:', result.data.text.substring(0, 200));
+  return result.data.text;
+}
+
+// ==================== AI Summary ====================
+function buildSummaryPrompt(note) {
+  const s = loadSettings();
+  let template = '';
+  if (s.learningStyle === 'custom' && s.summaryTemplate) {
+    template = s.summaryTemplate;
+  } else if (note.subject && s.subjectTemplates[note.subject]) {
+    template = s.subjectTemplates[note.subject];
+  } else {
+    const presets = {
+      'detailed': '以下是从教学视频截图中 OCR 提取的文字内容。请详细整理这些内容，保留所有关键信息、公式、定义和步骤。用中文输出结构化的笔记。\n\n---\n{ocrText}',
+      'concise': '以下是从教学视频截图中提取的文字。请用 3-5 句话概括核心要点。用中文回复。\n\n---\n{ocrText}',
+      'visual': '以下是从教学截图提取的文字。请用分点/结构化方式整理关键信息，适合快速回顾。用中文回复。\n\n---\n{ocrText}',
+      'step-by-step': '以下是从教学截图提取的文字。请按逻辑顺序逐步解释其中的知识点，适合初学者理解。用中文回复。\n\n---\n{ocrText}'
+    };
+    template = presets[s.learningStyle] || presets['detailed'];
+  }
+  return template
+    .replace('{subject}', note.subject || '未知')
+    .replace('{title}', note.title || '未命名笔记');
+}
+
+async function generateSummary(ocrText, noteForContext) {
+  const s = loadSettings();
+
+  if (!s.apiKey) throw new Error('请先在设置中填写 API Key');
+  if (!ocrText || !ocrText.trim()) throw new Error('OCR 未能识别到文字，请确认截图包含文字内容');
+
+  const prompt = buildSummaryPrompt(noteForContext || {}).replace('{ocrText}', ocrText);
+  const base = s.proxyUrl || '';
+  const url = base + '/v1/messages';
+
+  console.log('[DEBUG] ========== 开始生成总结 ==========');
+  console.log('[DEBUG] 模型:', s.model);
+  console.log('[DEBUG] OCR 文字长度:', ocrText.length);
+  console.log('[DEBUG] Prompt 长度:', prompt.length);
+
+  const body = JSON.stringify({
+    model: s.model,
+    max_tokens: 2048,
+    messages: [{ role: 'user', content: prompt }]
+  });
+
+  let resp;
+  try {
+    resp = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-api-key': s.apiKey, 'anthropic-version': '2023-06-01' },
+      body
+    });
+  } catch (fetchErr) {
+    console.error('[ERROR] 网络请求失败:', fetchErr);
+    throw new Error(`网络错误: ${fetchErr.message}\n\n请确认已通过 node server.js 启动服务器，并访问 http://localhost:3456`);
+  }
+
+  console.log('[DEBUG] 响应状态:', resp.status);
+
+  if (!resp.ok) {
+    const errText = await resp.text();
+    console.error('[ERROR] API 返回错误:', resp.status, errText.substring(0, 300));
+    let detail = errText;
+    try {
+      const errJson = JSON.parse(errText);
+      detail = errJson.error?.message || errJson.message || errText;
+    } catch {}
+    throw new Error(`API 错误 (${resp.status}): ${detail}`);
+  }
+
+  const data = await resp.json();
+  console.log('[DEBUG] 响应内容:', JSON.stringify(data).substring(0, 300));
+
+  const summary = data.content?.find(c => c.type === 'text')?.text;
+  if (!summary) {
+    console.error('[ERROR] 响应中无文本:', JSON.stringify(data));
+    throw new Error('API 返回了响应但未包含文本内容');
+  }
+
+  console.log('[DEBUG] ========== 总结完成 ==========');
+  return summary;
+}
+
+// ==================== Notes CRUD ====================
+async function loadNoteList() {
+  const notes = await db.notes.orderBy('updatedAt').reverse().toArray();
+  const search = ($('searchInput').value || '').toLowerCase();
+  const filtered = search ? notes.filter(n =>
+    n.title.toLowerCase().includes(search) || (n.subject || '').toLowerCase().includes(search)
+  ) : notes;
+  renderNoteList(filtered);
+}
+
+function renderNoteList(notes) {
+  const container = $('noteList');
+  if (!notes.length) {
+    container.innerHTML = '<div style="text-align:center;color:var(--text2);padding:20px;font-size:13px">暂无笔记</div>';
+    return;
+  }
+  container.innerHTML = notes.map(n => `
+    <div class="note-item ${n.id === activeNoteId ? 'active' : ''}" data-id="${n.id}">
+      <div class="title">${escHtml(n.title || '未命名笔记')}</div>
+      <div class="meta">${n.subject || ''} · ${fmtDate(n.updatedAt)}</div>
+      <button class="delete-note" data-action="delete" data-id="${n.id}">&times;</button>
+    </div>
+  `).join('');
+}
+
+function escHtml(s) {
+  const m = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  return String(s).replace(/[&<>"']/g, c => m[c]);
+}
+
+async function createNote() {
+  const note = {
+    id: uuid(),
+    title: '',
+    subject: '',
+    videoSource: '',
+    entries: [],
+    createdAt: Date.now(),
+    updatedAt: Date.now()
+  };
+  await db.notes.put(note);
+  return note;
+}
+
+async function loadNote(id) {
+  return db.notes.get(id);
+}
+
+async function saveNote(note) {
+  note.updatedAt = Date.now();
+  await db.notes.put(note);
+  await loadNoteList();
+}
+
+async function deleteNote(id) {
+  await db.notes.delete(id);
+  if (activeNoteId === id) {
+    activeNoteId = null;
+    activeNote = null;
+    showEmptyState();
+    $('toolbar').style.display = 'none';
+  }
+  await loadNoteList();
+}
+
+// ==================== UI Rendering ====================
+function showEmptyState() {
+  $('editorArea').innerHTML = `
+    <div class="empty-state">
+      <h3>开始记录学习笔记</h3>
+      <p>点击左侧 <strong>+ 新建笔记</strong> 开始</p>
+      <p style="margin-top:16px;font-size:13px;">粘贴截图 <kbd>Ctrl+V</kbd> → OCR 识别文字 → AI 自动总结</p>
+    </div>
+  `;
+  if (window.lucide) lucide.createIcons();
+}
+
+function updateToolbar() {
+  const s = loadSettings();
+  $('noteTitle').value = activeNote?.title || '';
+  $('noteVideo').value = activeNote?.videoSource || '';
+  const sel = $('noteSubject');
+  sel.innerHTML = '<option value="">选择学科</option>' +
+    s.subjects.map(sb => `<option value="${escHtml(sb)}" ${activeNote?.subject === sb ? 'selected' : ''}>${escHtml(sb)}</option>`).join('');
+  $('toolbar').style.display = 'flex';
+}
+
+function renderEditor() {
+  if (!activeNote) { showEmptyState(); return; }
+  updateToolbar();
+
+  const entries = activeNote.entries || [];
+  let html = '<div class="entry-list">';
+
+  entries.forEach((entry, idx) => {
+    if (entry.type === 'text') {
+      html += `
+        <div class="entry entry-text" data-entry-id="${entry.id}">
+          <div class="entry-header">
+            <span class="type-icon"><i data-lucide="file-text" style="width:13px;height:13px"></i></span> 文本块 #${idx + 1}
+            <span class="actions">
+              <button class="btn-outline" data-action="delete-entry" data-id="${entry.id}">删除</button>
+            </span>
+          </div>
+          <div class="content">
+            <textarea data-entry-id="${entry.id}" data-field="content" placeholder="输入笔记内容（支持 Markdown）...">${escHtml(entry.content || '')}</textarea>
+          </div>
+        </div>`;
+    } else if (entry.type === 'image') {
+      const isOCR = entry.summary === '__OCR__';
+      const isSummarize = entry.summary === '__SUMMARIZE__';
+      const isError = entry.summary && entry.summary.startsWith('__ERROR__');
+      const hasSummary = entry.summary && !isOCR && !isSummarize && !isError;
+      const isLoading = isOCR || isSummarize;
+
+      let summaryHTML = '';
+      if (hasSummary) {
+        summaryHTML = `<div class="summary-text">${escHtml(entry.summary)}</div>
+          <div class="summary-actions">
+            <button class="btn-outline" data-action="edit-summary" data-id="${entry.id}">编辑总结</button>
+          </div>`;
+      } else if (isOCR) {
+        summaryHTML = '<div class="summary-loading">OCR 识别中...</div>';
+      } else if (isSummarize) {
+        summaryHTML = '<div class="summary-loading">AI 生成中...</div>';
+      } else if (isError) {
+        summaryHTML = `<div style="color:var(--accent);font-size:13px;">${escHtml(entry.summary.replace('__ERROR__: ', ''))}</div>`;
+      } else {
+        summaryHTML = '<div class="summary-placeholder">点击「生成总结」按钮获取 AI 总结</div>';
+      }
+
+      html += `
+        <div class="entry entry-image" data-entry-id="${entry.id}">
+          <div class="entry-header">
+            <span class="type-icon"><i data-lucide="camera" style="width:13px;height:13px"></i></span> 截图 #${idx + 1}
+            <span class="actions">
+              <button class="btn-outline" data-action="summarize" data-id="${entry.id}" ${isLoading ? 'disabled' : ''}>${hasSummary ? '重新总结' : '生成总结'}</button>
+              <button class="btn-outline" data-action="delete-entry" data-id="${entry.id}">删除</button>
+            </span>
+          </div>
+          <div class="img-container">
+            <img src="${entry.content}" alt="截图" onclick="openLightbox(this.src)">
+          </div>
+          <div class="summary-box">${summaryHTML}</div>
+          ${entry.ocrText ? `<div class="summary-box" style="margin-top:8px;font-size:12px;max-height:120px;overflow-y:auto">
+            <div style="color:var(--text2);margin-bottom:4px">OCR 识别文字:</div>
+            <div style="white-space:pre-wrap;line-height:1.4">${escHtml(entry.ocrText.substring(0, 500))}${entry.ocrText.length > 500 ? '...' : ''}</div>
+          </div>` : ''}
+        </div>`;
+    }
+  });
+
+  html += `
+    <div class="add-bar">
+      <button class="btn-outline" id="btnAddText">添加文本</button>
+      <button class="btn-outline" id="btnAddImage">上传图片</button>
+      <span style="font-size:12px;color:var(--text2);margin-left:8px">或直接 Ctrl+V 粘贴截图</span>
+    </div>
+  </div>`;
+
+  $('editorArea').innerHTML = html;
+
+  // Initialize lucide icons in rendered content
+  if (window.lucide) lucide.createIcons();
+
+  // Bind textarea changes
+  $('editorArea').querySelectorAll('textarea[data-field="content"]').forEach(ta => {
+    ta.addEventListener('input', debounce(async (e) => {
+      const entryId = e.target.dataset.entryId;
+      const entry = activeNote.entries.find(en => en.id === entryId);
+      if (entry) {
+        entry.content = e.target.value;
+        await saveNote(activeNote);
+      }
+    }, 500));
+  });
+
+  // Bind action buttons inside editor
+  $('editorArea').querySelectorAll('[data-action]').forEach(btn => {
+    btn.addEventListener('click', async (e) => {
+      const action = e.target.dataset.action;
+      const id = e.target.dataset.id;
+      if (action === 'delete-entry') await deleteEntry(id);
+      else if (action === 'summarize') await summarizeEntry(id);
+      else if (action === 'edit-summary') editSummaryInline(id);
+    });
+  });
+
+  // Add buttons
+  const btnAddText = $('btnAddText');
+  const btnAddImage = $('btnAddImage');
+  if (btnAddText) btnAddText.onclick = addTextEntry;
+  if (btnAddImage) btnAddImage.onclick = () => $('hiddenFileInput')?.click();
+}
+
+// ==================== Entry operations ====================
+async function addTextEntry() {
+  if (!activeNote) return;
+  activeNote.entries.push({ id: uuid(), type: 'text', content: '', createdAt: Date.now() });
+  await saveNote(activeNote);
+  renderEditor();
+}
+
+async function addImageEntry(dataUrl, mimeType) {
+  if (!activeNote) return;
+  const compressed = await compressImage(dataUrl, 1200);
+  const entry = {
+    id: uuid(),
+    type: 'image',
+    content: compressed,
+    mimeType: mimeType || 'image/png',
+    summary: '',
+    createdAt: Date.now()
+  };
+  activeNote.entries.push(entry);
+  await saveNote(activeNote);
+  renderEditor();
+
+  if (loadSettings().autoSummarize) {
+    await summarizeEntry(entry.id);
+  }
+}
+
+async function deleteEntry(entryId) {
+  if (!activeNote) return;
+  activeNote.entries = activeNote.entries.filter(e => e.id !== entryId);
+  await saveNote(activeNote);
+  renderEditor();
+}
+
+async function summarizeEntry(entryId) {
+  if (!activeNote) return;
+  const entry = activeNote.entries.find(e => e.id === entryId);
+  if (!entry || entry.type !== 'image') return;
+
+  try {
+    entry.summary = '__OCR__';
+    await saveNote(activeNote);
+    renderEditor();
+
+    const ocrText = await ocrImage(entry.content);
+    entry.ocrText = ocrText;
+
+    if (!ocrText || !ocrText.trim()) {
+      throw new Error('OCR 未能识别到文字。请确认截图包含清晰的文字内容。');
+    }
+
+    entry.summary = '__SUMMARIZE__';
+    await saveNote(activeNote);
+    renderEditor();
+
+    const summary = await generateSummary(ocrText, activeNote);
+    entry.summary = summary;
+    await saveNote(activeNote);
+    renderEditor();
+    toast('总结生成成功');
+  } catch (err) {
+    entry.summary = '__ERROR__: ' + err.message;
+    await saveNote(activeNote);
+    renderEditor();
+    toast('总结失败，详情已显示在页面中', true);
+  }
+}
+
+function editSummaryInline(entryId) {
+  const entry = activeNote?.entries.find(e => e.id === entryId);
+  if (!entry) return;
+  const box = document.querySelector(`[data-entry-id="${entryId}"] .summary-box`);
+  if (!box) return;
+  box.innerHTML = `
+    <textarea id="editSummaryTa" style="width:100%;min-height:80px">${escHtml(entry.summary || '')}</textarea>
+    <div class="summary-actions" style="margin-top:8px">
+      <button class="btn-primary" id="saveSummaryEdit">保存</button>
+      <button class="btn-outline" id="cancelSummaryEdit">取消</button>
+    </div>
+  `;
+  $('saveSummaryEdit').onclick = async () => {
+    entry.summary = $('editSummaryTa').value;
+    await saveNote(activeNote);
+    renderEditor();
+  };
+  $('cancelSummaryEdit').onclick = () => renderEditor();
+}
+
+// ==================== Paste handler ====================
+document.addEventListener('paste', async (e) => {
+  if (!activeNote) return;
+  const items = e.clipboardData?.items;
+  if (!items) return;
+  for (const item of items) {
+    if (item.type.startsWith('image/')) {
+      e.preventDefault();
+      const blob = item.getAsFile();
+      const reader = new FileReader();
+      reader.onload = async () => {
+        await addImageEntry(reader.result, item.type);
+      };
+      reader.readAsDataURL(blob);
+      return;
+    }
+  }
+});
+
+// ==================== File upload ====================
+const fileInput = document.createElement('input');
+fileInput.type = 'file';
+fileInput.accept = 'image/*';
+fileInput.id = 'hiddenFileInput';
+fileInput.style.display = 'none';
+fileInput.onchange = async (e) => {
+  const file = e.target.files[0];
+  if (!file || !activeNote) return;
+  const reader = new FileReader();
+  reader.onload = async () => {
+    await addImageEntry(reader.result, file.type);
+  };
+  reader.readAsDataURL(file);
+  fileInput.value = '';
+};
+document.body.appendChild(fileInput);
+
+$('editorArea').addEventListener('dragover', e => { e.preventDefault(); });
+$('editorArea').addEventListener('drop', async e => {
+  e.preventDefault();
+  if (!activeNote) return;
+  const file = e.dataTransfer.files[0];
+  if (!file || !file.type.startsWith('image/')) return;
+  const reader = new FileReader();
+  reader.onload = async () => {
+    await addImageEntry(reader.result, file.type);
+  };
+  reader.readAsDataURL(file);
+});
+
+// ==================== Lightbox ====================
+function openLightbox(src) {
+  const lb = document.createElement('div');
+  lb.className = 'lightbox';
+  lb.innerHTML = '<img src="' + src + '">';
+  lb.onclick = () => lb.remove();
+  document.body.appendChild(lb);
+}
+
+// ==================== Toolbar events ====================
+$('noteTitle').addEventListener('input', debounce(async (e) => {
+  if (activeNote) { activeNote.title = e.target.value; await saveNote(activeNote); }
+}, 500));
+
+$('noteSubject').addEventListener('change', async (e) => {
+  if (activeNote) { activeNote.subject = e.target.value; await saveNote(activeNote); }
+});
+
+$('noteVideo').addEventListener('input', debounce(async (e) => {
+  if (activeNote) { activeNote.videoSource = e.target.value; await saveNote(activeNote); }
+}, 500));
+
+$('btnExport').addEventListener('click', exportNote);
+$('btnSaveToBlog').addEventListener('click', saveToBlog);
+$('btnPreviewBlog').addEventListener('click', () => window.open('/blog', '_blank'));
+
+// ==================== Sidebar events ====================
+$('noteList').addEventListener('click', async (e) => {
+  const action = e.target.dataset.action;
+  const id = e.target.closest('.note-item')?.dataset.id || e.target.dataset.id;
+
+  if (action === 'delete') {
+    e.stopPropagation();
+    if (confirm('确定删除这条笔记吗？')) await deleteNote(id);
+    return;
+  }
+
+  if (id) {
+    activeNoteId = id;
+    activeNote = await loadNote(id);
+    renderEditor();
+    await loadNoteList();
+  }
+});
+
+$('btnNewNote').addEventListener('click', async () => {
+  const note = await createNote();
+  activeNoteId = note.id;
+  activeNote = note;
+  renderEditor();
+  await loadNoteList();
+  $('noteTitle').focus();
+});
+
+$('searchInput').addEventListener('input', debounce(loadNoteList, 300));
+
+// ==================== Settings ====================
+$('btnSettings').addEventListener('click', openSettings);
+$('btnSettingsCancel').addEventListener('click', () => $('settingsModal').style.display = 'none');
+$('btnSettingsSave').addEventListener('click', saveSettingsFromUI);
+
+$('setStyle').addEventListener('change', function() {
+  $('customTemplateGroup').style.display = this.value === 'custom' ? 'block' : 'none';
+});
+
+$('btnAddSubject').addEventListener('click', () => {
+  const input = $('newSubjectInput');
+  const val = input.value.trim();
+  if (!val) return;
+  const s = loadSettings();
+  if (!s.subjects.includes(val)) {
+    s.subjects.push(val);
+    saveSettings(s);
+    renderSubjectTags();
+    input.value = '';
+  }
+});
+
+$('subjectTemplateSelect').addEventListener('change', function() {
+  const s = loadSettings();
+  $('subjectTemplateInput').value = s.subjectTemplates[this.value] || '';
+});
+$('subjectTemplateInput').addEventListener('input', debounce(function() {
+  const subj = $('subjectTemplateSelect').value;
+  if (!subj) return;
+  const s = loadSettings();
+  if (this.value.trim()) {
+    s.subjectTemplates[subj] = this.value.trim();
+  } else {
+    delete s.subjectTemplates[subj];
+  }
+  saveSettings(s);
+}, 500));
+
+function openSettings() {
+  const s = loadSettings();
+  $('setApiKey').value = s.apiKey;
+  $('setModel').value = s.model;
+  $('setStyle').value = s.learningStyle;
+  $('setTemplate').value = s.summaryTemplate;
+  $('setAutoSummarize').checked = s.autoSummarize;
+  $('customTemplateGroup').style.display = s.learningStyle === 'custom' ? 'block' : 'none';
+  renderSubjectTags();
+  $('settingsModal').style.display = 'flex';
+}
+
+function saveSettingsFromUI() {
+  const s = loadSettings();
+  s.apiKey = $('setApiKey').value.trim();
+  s.model = $('setModel').value.trim();
+  s.learningStyle = $('setStyle').value;
+  s.summaryTemplate = $('setTemplate').value.trim();
+  s.autoSummarize = $('setAutoSummarize').checked;
+  saveSettings(s);
+  $('settingsModal').style.display = 'none';
+  toast('设置已保存');
+  if (activeNote) updateToolbar();
+}
+
+function renderSubjectTags() {
+  const s = loadSettings();
+  $('subjectTagList').innerHTML = s.subjects.map(sb => `
+    <span class="tag">${escHtml(sb)} <button data-remove-subject="${escHtml(sb)}">&times;</button></span>
+  `).join('');
+
+  $('subjectTagList').querySelectorAll('[data-remove-subject]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const val = btn.dataset.removeSubject;
+      const s2 = loadSettings();
+      s2.subjects = s2.subjects.filter(x => x !== val);
+      saveSettings(s2);
+      renderSubjectTags();
+    });
+  });
+
+  const sel = $('subjectTemplateSelect');
+  sel.innerHTML = '<option value="">-- 选择学科设置模板 --</option>' +
+    s.subjects.map(sb => `<option value="${escHtml(sb)}">${escHtml(sb)}</option>`).join('');
+
+  const cur = sel.value;
+  if (cur && s.subjectTemplates[cur]) {
+    $('subjectTemplateInput').value = s.subjectTemplates[cur];
+  }
+}
+
+$('settingsModal').addEventListener('click', function(e) {
+  if (e.target === this) this.style.display = 'none';
+});
+
+// ==================== Export ====================
+async function exportNote() {
+  if (!activeNote) { toast('请先选择一个笔记', true); return; }
+  let md = `# ${activeNote.title || '未命名笔记'}\n\n`;
+  if (activeNote.subject) md += `**学科**: ${activeNote.subject}\n\n`;
+  if (activeNote.videoSource) md += `**视频来源**: ${activeNote.videoSource}\n\n`;
+  md += `**创建时间**: ${fmtDate(activeNote.createdAt)}\n\n---\n\n`;
+
+  for (const entry of (activeNote.entries || [])) {
+    if (entry.type === 'text') {
+      md += entry.content + '\n\n';
+    } else if (entry.type === 'image') {
+      md += `![截图](${entry.content})\n\n`;
+      if (entry.ocrText) {
+        md += `<details>\n<summary>OCR 识别文字</summary>\n\n${entry.ocrText}\n\n</details>\n\n`;
+      }
+      if (entry.summary && !entry.summary.startsWith('__')) {
+        md += `> **AI 总结**: ${entry.summary}\n\n`;
+      }
+    }
+  }
+
+  const blob = new Blob([md], { type: 'text/markdown' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${activeNote.title || '笔记'}.md`;
+  a.click();
+  URL.revokeObjectURL(url);
+  toast('导出成功');
+}
+
+// ==================== Save to Blog ====================
+async function saveToBlog() {
+  if (!activeNote) { toast('请先选择一个笔记', true); return; }
+
+  const btn = $('btnSaveToBlog');
+  const origText = btn.textContent;
+
+  // Immediate feedback
+  btn.disabled = true;
+  btn.textContent = '部署中...';
+  toast('正在生成并部署到博客，请稍候...');
+
+  // Build frontmatter + markdown
+  const title = activeNote.title || '未命名笔记';
+  let md = '---\n';
+  md += `title: ${title}\n`;
+  md += `date: ${new Date().toISOString().split('T')[0]}\n`;
+  if (activeNote.subject) md += `tags: [${activeNote.subject}]\n`;
+  md += '---\n\n';
+
+  for (const entry of (activeNote.entries || [])) {
+    if (entry.type === 'text') {
+      md += entry.content + '\n\n';
+    } else if (entry.type === 'image') {
+      md += `![截图](${entry.content})\n\n`;
+      if (entry.ocrText) {
+        md += `<details>\n<summary>OCR 识别文字</summary>\n\n${entry.ocrText}\n\n</details>\n\n`;
+      }
+      if (entry.summary && !entry.summary.startsWith('__')) {
+        md += `> **AI 总结**: ${entry.summary}\n\n`;
+      }
+    }
+  }
+
+  const filename = title.replace(/[/\\:*?"<>|]/g, '-') + '.md';
+
+  try {
+    const resp = await fetch('/save-to-blog', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ content: md, filename })
+    });
+    if (!resp.ok) {
+      const err = await resp.json();
+      throw new Error(err.error || '请求失败');
+    }
+    const result = await resp.json();
+    toast(`已保存并部署到博客: ${result.path}`);
+  } catch (err) {
+    toast(`保存到博客失败: ${err.message}`, true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = origText;
+  }
+}
+
+// ==================== Init error handler (health check fail) ====================
+function initHealthCheckFailed() {
+  $('editorArea').innerHTML = `
+    <div class="empty-state" style="color:#86868B">
+      <h3>服务未连接</h3>
+      <p>请确认已通过以下命令启动服务器：</p>
+      <p><code style="background:var(--selected-bg);padding:6px 12px;border-radius:6px">node server.js</code></p>
+      <p>然后访问 <strong>http://localhost:3456</strong></p>
+      <p style="margin-top:12px;font-size:12px;color:var(--text2)">当前页面 origin: ${location.origin}</p>
+    </div>
+  `;
+  $('toolbar').style.display = 'none';
+}
+
+// ==================== Util ====================
+function debounce(fn, ms) {
+  let t;
+  return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
+}
+
+// ==================== Init ====================
+async function init() {
+  try {
+    const resp = await fetch('/health');
+    const health = await resp.json();
+    console.log('[INIT] 服务健康检查:', health);
+    document.title = '学习笔记';
+  } catch (e) {
+    console.error('[INIT] 健康检查失败:', e);
+    document.title = '学习笔记 - 未连接';
+    initHealthCheckFailed();
+    return;
+  }
+
+  const s = loadSettings();
+  if (!s.apiKey) {
+    $('settingsModal').style.display = 'flex';
+    $('setApiKey').focus();
+  }
+
+  await loadNoteList();
+
+  const notes = await db.notes.orderBy('updatedAt').reverse().toArray();
+  if (notes.length > 0) {
+    activeNoteId = notes[0].id;
+    activeNote = notes[0];
+    renderEditor();
+    await loadNoteList();
+  }
+
+  // Init lucide icons
+  if (window.lucide) lucide.createIcons();
+}
+
+init();
+</script>
+</body>
+</html>
